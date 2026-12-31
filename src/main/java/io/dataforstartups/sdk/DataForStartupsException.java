@@ -1,5 +1,9 @@
 package io.dataforstartups.sdk;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+
 /**
  * Base runtime exception for all DataForStartups API and client errors.
  * Never includes credentials or Authorization headers.
@@ -8,6 +12,8 @@ public class DataForStartupsException extends RuntimeException {
     private final int statusCode;
     private final String errorCode;
     private final String apiMessage;
+    private List<Map<String, Object>> partialRows = List.of();
+    private String resumeCursor;
 
     public DataForStartupsException(String message) {
         this(0, null, message, null);
@@ -52,11 +58,33 @@ public class DataForStartupsException extends RuntimeException {
         return statusCode;
     }
 
+    /**
+     * The code the API sent, such as {@code row_limit_reached}. New codes can be added at any time.
+     */
     public String getErrorCode() {
         return errorCode;
     }
 
     public String getApiMessage() {
         return apiMessage;
+    }
+
+    /**
+     * The rows {@code queryAll} got before this error. They already count towards your month. Empty for other calls.
+     */
+    public List<Map<String, Object>> getPartialRows() {
+        return partialRows;
+    }
+
+    /**
+     * The cursor of the page that failed in {@code queryAll}. Null when that was the first page, and for other calls.
+     */
+    public String getResumeCursor() {
+        return resumeCursor;
+    }
+
+    void keepPartialRows(List<Map<String, Object>> rows, String cursor) {
+        this.partialRows = Collections.unmodifiableList(rows);
+        this.resumeCursor = cursor;
     }
 }

@@ -13,13 +13,16 @@ import java.util.Objects;
 public final class QueryResponse {
     private final List<Map<String, Object>> rows;
     private final String nextCursor;
+    private final boolean previewLimited;
 
     @JsonCreator
     public QueryResponse(
             @JsonProperty("rows") List<Map<String, Object>> rows,
-            @JsonProperty("next_cursor") String nextCursor) {
+            @JsonProperty("next_cursor") String nextCursor,
+            @JsonProperty("preview_limited") boolean previewLimited) {
         this.rows = rows == null ? Collections.emptyList() : Collections.unmodifiableList(rows);
         this.nextCursor = nextCursor;
+        this.previewLimited = previewLimited;
     }
 
     public List<Map<String, Object>> getRows() {
@@ -35,6 +38,14 @@ public final class QueryResponse {
         return nextCursor != null && !nextCursor.isEmpty();
     }
 
+    /**
+     * True when the Free plan sees only 25 rows of this dataset.
+     */
+    @JsonProperty("preview_limited")
+    public boolean isPreviewLimited() {
+        return previewLimited;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -44,12 +55,13 @@ public final class QueryResponse {
             return false;
         }
         return Objects.equals(rows, that.rows)
-                && Objects.equals(nextCursor, that.nextCursor);
+                && Objects.equals(nextCursor, that.nextCursor)
+                && previewLimited == that.previewLimited;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(rows, nextCursor);
+        return Objects.hash(rows, nextCursor, previewLimited);
     }
 
     @Override
@@ -57,6 +69,7 @@ public final class QueryResponse {
         return "QueryResponse{"
                 + "rows=" + rows.size()
                 + ", nextCursor='" + nextCursor + '\''
+                + ", previewLimited=" + previewLimited
                 + '}';
     }
 }

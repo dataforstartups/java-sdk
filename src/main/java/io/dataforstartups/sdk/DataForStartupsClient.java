@@ -37,7 +37,7 @@ public final class DataForStartupsClient {
     public static final int DEFAULT_MAX_RETRIES = 2;
     public static final Duration DEFAULT_MAX_RETRY_DELAY = Duration.ofSeconds(10);
     public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(30);
-    public static final String SDK_USER_AGENT = "dataforstartups-java/0.1.0";
+    public static final String SDK_USER_AGENT = "dataforstartups-java/0.2.0";
 
     private static final long BASE_BACKOFF_MILLIS = 250L;
     private static final String[] TOKEN_ENV_VARS = {
@@ -123,23 +123,44 @@ public final class DataForStartupsClient {
         return queryDataset(dataset, request);
     }
 
+    /**
+     * Same as {@link #queryAll(String, QueryRequest)}, without filters. Every row counts towards your month.
+     */
     public List<Map<String, Object>> queryAll(String dataset) {
         return queryAll(dataset, QueryRequest.empty());
     }
 
+    /**
+     * Fetches every page and returns the rows in one list.
+     *
+     * <p>When a later page fails, the exception still has the rows of the pages before it in
+     * {@link DataForStartupsException#getPartialRows()}. To go on without paying for them again, send
+     * {@link DataForStartupsException#getResumeCursor()} as the cursor.
+     */
     public List<Map<String, Object>> queryAll(String dataset, QueryRequest request) {
         List<Map<String, Object>> allRows = new ArrayList<>();
-        Iterator<Map<String, Object>> iterator = iterateQuery(dataset, request);
-        while (iterator.hasNext()) {
-            allRows.add(iterator.next());
+        CursorRowIterator iterator = rowIterator(dataset, request);
+        try {
+            while (iterator.hasNext()) {
+                allRows.add(iterator.next());
+            }
+        } catch (DataForStartupsException e) {
+            e.keepPartialRows(allRows, iterator.nextRequest.getCursor());
+            throw e;
         }
         return Collections.unmodifiableList(allRows);
     }
 
+    /**
+     * Fetches pages one by one while you iterate, so you already have the earlier rows when a later page fails.
+     */
     public Iterator<Map<String, Object>> iterateQuery(String dataset, QueryRequest request) {
+        return rowIterator(dataset, request);
+    }
+
+    private CursorRowIterator rowIterator(String dataset, QueryRequest request) {
         encodePathSegment(dataset, "dataset");
-        QueryRequest initial = request != null ? request : QueryRequest.empty();
-        return new CursorRowIterator(dataset, initial);
+        return new CursorRowIterator(dataset, request != null ? request : QueryRequest.empty());
     }
 
     public ExportResponse exportDataset(String dataset, ExportRequest request) {
@@ -150,6 +171,9 @@ public final class DataForStartupsClient {
         return readJson(response.body(), ExportResponse.class);
     }
 
+    /**
+     * Downloads the file of an export. Its link works for 15 minutes and 3 downloads.
+     */
     public String downloadExport(String exportId) {
         String encoded = encodePathSegment(exportId, "exportId");
         HttpResponse<String> response = sendRequest("GET", "/v1/exports/" + encoded, null, "*/*", true);
@@ -314,6 +338,7 @@ public final class DataForStartupsClient {
         String errorCode = payload != null ? sanitize(payload.error) : null;
         String apiMessage = payload != null ? sanitize(payload.message) : null;
         String checkoutUrl = payload != null ? sanitize(payload.checkoutUrl) : null;
+        String resetsAt = payload != null ? sanitize(payload.resetsAt) : null;
 
         if (apiMessage == null || apiMessage.isBlank()) {
             apiMessage = defaultMessageForStatus(status);
@@ -322,7 +347,7 @@ public final class DataForStartupsClient {
         return switch (status) {
             case 400 -> new InvalidRequestException(status, errorCode, apiMessage);
             case 401, 403 -> new AuthenticationException(status, errorCode, apiMessage);
-            case 402 -> new PaymentRequiredException(status, errorCode, apiMessage, checkoutUrl);
+            case 402 -> new PaymentRequiredException(status, errorCode, apiMessage, checkoutUrl, resetsAt);
             case 404 -> new NotFoundException(status, errorCode, apiMessage);
             case 429 -> new RateLimitException(
                     status,
@@ -473,15 +498,18 @@ public final class DataForStartupsClient {
         final String error;
         final String message;
         final String checkoutUrl;
+        final String resetsAt;
 
         @JsonCreator
         ErrorPayload(
                 @JsonProperty("error") String error,
                 @JsonProperty("message") String message,
-                @JsonProperty("checkout_url") String checkoutUrl) {
+                @JsonProperty("checkout_url") String checkoutUrl,
+                @JsonProperty("resets_at") String resetsAt) {
             this.error = error;
             this.message = message;
             this.checkoutUrl = checkoutUrl;
+            this.resetsAt = resetsAt;
         }
     }
 

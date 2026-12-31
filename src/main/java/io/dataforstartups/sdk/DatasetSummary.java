@@ -14,6 +14,7 @@ public final class DatasetSummary {
     private final String title;
     private final String description;
     private final String schemaFamily;
+    private final String access;
     private final List<String> fields;
     private final String updatedAt;
 
@@ -23,12 +24,14 @@ public final class DatasetSummary {
             @JsonProperty("title") String title,
             @JsonProperty("description") String description,
             @JsonProperty("schema_family") String schemaFamily,
+            @JsonProperty("access") String access,
             @JsonProperty("fields") List<String> fields,
             @JsonProperty("updated_at") String updatedAt) {
         this.id = id;
         this.title = title;
         this.description = description;
         this.schemaFamily = schemaFamily;
+        this.access = access;
         this.fields = fields == null ? Collections.emptyList() : List.copyOf(fields);
         this.updatedAt = updatedAt;
     }
@@ -48,6 +51,13 @@ public final class DatasetSummary {
     @JsonProperty("schema_family")
     public String getSchemaFamily() {
         return schemaFamily;
+    }
+
+    /**
+     * {@code free}, or {@code paid} when the Free plan gets only 25 rows of it.
+     */
+    public String getAccess() {
+        return access;
     }
 
     public List<String> getFields() {
@@ -71,13 +81,14 @@ public final class DatasetSummary {
                 && Objects.equals(title, that.title)
                 && Objects.equals(description, that.description)
                 && Objects.equals(schemaFamily, that.schemaFamily)
+                && Objects.equals(access, that.access)
                 && Objects.equals(fields, that.fields)
                 && Objects.equals(updatedAt, that.updatedAt);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, title, description, schemaFamily, fields, updatedAt);
+        return Objects.hash(id, title, description, schemaFamily, access, fields, updatedAt);
     }
 
     @Override
@@ -86,6 +97,7 @@ public final class DatasetSummary {
                 + "id='" + id + '\''
                 + ", title='" + title + '\''
                 + ", schemaFamily='" + schemaFamily + '\''
+                + ", access='" + access + '\''
                 + ", updatedAt='" + updatedAt + '\''
                 + '}';
     }
