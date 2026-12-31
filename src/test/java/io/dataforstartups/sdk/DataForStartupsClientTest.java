@@ -367,6 +367,92 @@ class DataForStartupsClientTest {
     }
 
     @Test
+    void keepsDatasetsFamiliesAccessAndErrorCodesItDoesNotKnow() {
+        server.createContext("/v1/datasets", exchange -> respondJson(exchange, 200, """
+                {
+                  "datasets": [
+                    {
+                      "id": "moon-landings",
+                      "title": "Moon Landings",
+                      "description": "Not a real dataset",
+                      "schema_family": "lunar",
+                      "access": "invite_only",
+                      "fields": ["id"],
+                      "updated_at": "2026-12-31"
+                    }
+                  ]
+                }
+                """));
+        server.createContext("/v1/datasets/moon-landings", exchange -> respondJson(exchange, 200, """
+                {
+                  "dataset": "moon-landings",
+                  "title": "Moon Landings",
+                  "description": "Not a real dataset",
+                  "schema_family": "lunar",
+                  "access": "invite_only",
+                  "updated_at": "2026-12-31",
+                  "fields": [{"name": "crater", "type": "geo_shape", "description": "Where"}]
+                }
+                """));
+        server.createContext("/v1/datasets/moon-landings/query", exchange -> respondJson(exchange, 200, """
+                {"rows": [{"id": "m1"}], "next_cursor": null, "preview_limited": true}
+                """));
+        server.createContext("/v1/datasets/moon-landings/export", exchange ->
+                respondJson(exchange, 409, "{\"error\":\"moon_closed\",\"message\":\"Come back later.\"}"));
+
+        DataForStartupsClient client = clientBuilder().build();
+
+        DatasetSummary summary = client.listDatasets().get(0);
+        assertEquals("moon-landings", summary.getId());
+        assertEquals("lunar", summary.getSchemaFamily());
+        assertEquals("invite_only", summary.getAccess());
+
+        DatasetDescription description = client.describeDataset(summary.getId());
+        assertEquals("lunar", description.getSchemaFamily());
+        assertEquals("invite_only", description.getAccess());
+        assertEquals("geo_shape", description.getFields().get(0).getType());
+
+        QueryResponse page = client.queryDataset(summary.getId());
+        assertEquals("m1", page.getRows().get(0).get("id"));
+        assertTrue(page.isPreviewLimited());
+
+        DataForStartupsException ex = assertThrows(
+                DataForStartupsException.class,
+                () -> client.exportDataset(summary.getId(), ExportRequest.csv()));
+        assertEquals("moon_closed", ex.getErrorCode());
+        assertEquals("Come back later.", ex.getApiMessage());
+    }
+
+    @Test
+    void queryAllKeepsRowsAndCursorWhenTheMonthRunsOut() {
+        server.createContext("/v1/datasets/angel-investors/query", exchange -> {
+            if (readBody(exchange).contains("cur-2")) {
+                respondJson(exchange, 402, """
+                        {
+                          "error": "row_limit_reached",
+                          "message": "You used the 10,000 rows of this month.",
+                          "resets_at": "2027-01-01T00:00:00.000Z"
+                        }
+                        """);
+            } else {
+                respondJson(exchange, 200, "{\"rows\":[{\"id\":\"a1\"},{\"id\":\"a2\"}],\"next_cursor\":\"cur-2\"}");
+            }
+        });
+
+        DataForStartupsClient client = clientBuilder().build();
+
+        PaymentRequiredException ex = assertThrows(
+                PaymentRequiredException.class,
+                () -> client.queryAll("angel-investors"));
+        assertEquals("row_limit_reached", ex.getErrorCode());
+        assertEquals("You used the 10,000 rows of this month.", ex.getApiMessage());
+        assertEquals("2027-01-01T00:00:00.000Z", ex.getResetsAt());
+        assertNull(ex.getCheckoutUrl());
+        assertEquals(List.of(Map.of("id", "a1"), Map.of("id", "a2")), ex.getPartialRows());
+        assertEquals("cur-2", ex.getResumeCursor());
+    }
+
+    @Test
     void retriesSafeReadsHonoringRetryAfterDeltaSecondsAndHttpDate() {
         Instant fixedNow = Instant.parse("2026-12-23T10:00:00Z");
         Clock fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC);

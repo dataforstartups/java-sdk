@@ -14,6 +14,7 @@ public final class DatasetDescription {
     private final String title;
     private final String description;
     private final String schemaFamily;
+    private final String access;
     private final String updatedAt;
     private final List<FieldDescriptor> fields;
 
@@ -23,12 +24,14 @@ public final class DatasetDescription {
             @JsonProperty("title") String title,
             @JsonProperty("description") String description,
             @JsonProperty("schema_family") String schemaFamily,
+            @JsonProperty("access") String access,
             @JsonProperty("updated_at") String updatedAt,
             @JsonProperty("fields") List<FieldDescriptor> fields) {
         this.dataset = dataset;
         this.title = title;
         this.description = description;
         this.schemaFamily = schemaFamily;
+        this.access = access;
         this.updatedAt = updatedAt;
         this.fields = fields == null ? Collections.emptyList() : List.copyOf(fields);
     }
@@ -48,6 +51,13 @@ public final class DatasetDescription {
     @JsonProperty("schema_family")
     public String getSchemaFamily() {
         return schemaFamily;
+    }
+
+    /**
+     * {@code free}, or {@code paid} when the Free plan gets only 25 rows of it.
+     */
+    public String getAccess() {
+        return access;
     }
 
     @JsonProperty("updated_at")
@@ -71,13 +81,14 @@ public final class DatasetDescription {
                 && Objects.equals(title, that.title)
                 && Objects.equals(description, that.description)
                 && Objects.equals(schemaFamily, that.schemaFamily)
+                && Objects.equals(access, that.access)
                 && Objects.equals(updatedAt, that.updatedAt)
                 && Objects.equals(fields, that.fields);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(dataset, title, description, schemaFamily, updatedAt, fields);
+        return Objects.hash(dataset, title, description, schemaFamily, access, updatedAt, fields);
     }
 
     @Override
@@ -86,6 +97,7 @@ public final class DatasetDescription {
                 + "dataset='" + dataset + '\''
                 + ", title='" + title + '\''
                 + ", schemaFamily='" + schemaFamily + '\''
+                + ", access='" + access + '\''
                 + ", updatedAt='" + updatedAt + '\''
                 + ", fields=" + fields.size()
                 + '}';
